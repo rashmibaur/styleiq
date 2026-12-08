@@ -1,6 +1,7 @@
+import { jit } from '../../data/filters';
 import React, { useState } from 'react';
-import { ArrowLeft, Check, Sparkles, AlertCircle } from 'lucide-react';
-import { ShoeSvg } from './CollectionListTable';
+import { ArrowLeft, Check, Save } from 'lucide-react';
+import { shoeLarge } from '../../data/products';
 
 interface ProductAttributeSelectionProps {
   productId: string;
@@ -8,517 +9,230 @@ interface ProductAttributeSelectionProps {
   onConfirmSelection: () => void;
 }
 
-export default function ProductAttributeSelection({ productId, onBack, onConfirmSelection }: ProductAttributeSelectionProps) {
-  // Dropdown states for attributes configuration
-  const [color, setColor] = useState('Black');
-  const [occasion, setOccasion] = useState('Party wear');
-  const [ornamentation, setOrnamentation] = useState('Shimmer');
-  const [toeType, setToeType] = useState('Round toe');
-  const [heelType, setHeelType] = useState('Stiletto heel');
-  const [closureType, setClosureType] = useState('Slip on');
-  const [printPattern, setPrintPattern] = useState('Solid');
-  const [tech, setTech] = useState('Arch support');
+const FIELDS: [string, string[]][] = [
+  ['Color', ['Black', 'Jet Black', 'Ivory White', 'Rose Gold', 'Emerald Green']],
+  ['Occasion', ['Party wear', 'Wedding', 'Formal', 'Festive']],
+  ['Ornamentation', ['Shimmer', 'Pearl Embellishment', 'Minimal Stitch', 'Metallic Finish', 'Gold Charms']],
+  ['Toe type', ['Round toe', 'Pointed toe', 'Open toe', 'Square toe']],
+  ['Heel type', ['Stiletto heel', 'Slim stiletto', 'Block heel', 'Kitten heel']],
+  ['Closure type', ['Slip on', 'Buckle', 'Lace up']],
+  ['Print/ pattern', ['Solid', 'Print', 'Pattern']],
+  ['Tech', ['Arch support', 'Cushioned', 'Anti-slip']],
+];
+const INITIAL: Record<string, string> = Object.fromEntries(FIELDS.map(([k, o]) => [k, k === 'Toe type' ? 'Round toe' : k === 'Heel type' ? 'Stiletto heel' : o[0] === 'Black' ? 'Black' : o[0]]));
+const GROWTH: [string, string[]][] = [
+  ['Color', ['Jet black', 'Grey', 'Plum', 'Blush', 'Navy']],
+  ['Ornamentation', ['Rhinestone', 'Shimmer', 'Pearl', 'Metallic charms', 'Sparkle charms']],
+  ['Occasion', ['Formal', 'Festive', 'Party', 'Cocktail', 'Evening']],
+  ['Toe type', ['Pointed toe', 'Round toe', 'Open toe', 'Tapered toe']],
+  ['Heel type', ['Kitten heel', 'Slim stiletto', 'High block', 'Flared heel']],
+];
+const SIMILAR = [
+  { name: 'Midnight Spark Stiletto', sku: 'GLM-ST-9021', brand: 'METRO', tags: [['Color', 'Jet Black'], ['Ornamentation', 'Micro glitter'], ['Toe type', 'Pointy Toe'], ['Heel type', 'Stiletto Heel'], ['Occasion', 'Formal']], rate: 4.8, vol: 1440, launch: '15 Oct 2025', price: 2300 },
+  { name: 'Noir Shimmer Pump', sku: 'GLM-PM-7844', brand: 'MOCHI', tags: [['Color', 'Charcoal Black'], ['Ornamentation', 'Shimmer'], ['Toe type', 'Pointy Toe'], ['Heel type', 'Stiletto Heel'], ['Occasion', 'Party']], rate: 3.5, vol: 1050, launch: '23 Nov 2025', price: 1800 },
+  { name: 'Emerald Sky Loafer', sku: 'GLM-LF-7889', brand: 'METRO', tags: [['Color', 'Emerald Green'], ['Ornamentation', 'Gold buckle'], ['Toe type', 'Square Toe'], ['Heel type', 'Flat Heel'], ['Occasion', 'Casual']], rate: 5.2, vol: 1560, launch: '05 Sep 2025', price: 2500 },
+];
+const PERF = [
+  { label: 'HIGH PERFORMANCE', cls: 'text-positive-green', left: '82%' },
+  { label: 'MEDIUM PERFORMANCE', cls: 'text-sky-600', left: '50%' },
+  { label: 'LOW PERFORMANCE', cls: 'text-brand-crimson', left: '17%' },
+];
+// A growing attribute counts as a match when it shares its key word with the configured value ("Party wear" ~ "Party", "Black" ~ "Jet black")
+const keyWords = (v: string) => v.toLowerCase().split(/\s+/).filter(w => !['wear', 'toe', 'heel', 'type'].includes(w));
+const matches = (pill: string, chosen = '') => { const c = keyWords(chosen); return keyWords(pill).some(w => c.includes(w)); };
+const sel = 'w-full bg-transparent text-[10px] text-slate-700 focus:outline-hidden cursor-pointer';
 
+function PerfBar({ left }: { left: string }) {
+  return (
+    <div>
+      <div className="relative h-4 rounded-full flex">
+        <div className="flex-1 bg-red-200 rounded-l-full" /><div className="flex-1 bg-sky-200" /><div className="flex-1 bg-emerald-300 rounded-r-full" />
+        <div className="absolute -top-2 h-8 w-1.5 -ml-[3px] bg-slate-900 rounded-sm shadow transition-all duration-700" style={{ left }} />
+      </div>
+      <div className="flex justify-between text-xs font-bold text-slate-600 mt-3"><span>LOW</span><span>MEDIUM</span><span>HIGH</span></div>
+    </div>
+  );
+}
+
+export default function ProductAttributeSelection({ productId, onBack, onConfirmSelection }: ProductAttributeSelectionProps) {
+  const [cfg, setCfg] = useState<Record<string, string>>(INITIAL);
+  const [applied, setApplied] = useState(INITIAL); // attributes behind the results below; refreshed on confirm
   // Interactive submit feedback
   const [isSaved, setIsSaved] = useState(false);
+  const [time, setTime] = useState('1 Month');
+  const [brands, setBrands] = useState('5 brands');
 
+  const [updating, setUpdating] = useState(false);
   const handleConfirm = () => {
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 3000);
+    setUpdating(true);
+    setTimeout(() => { setApplied(cfg); setUpdating(false); setIsSaved(true); setTimeout(() => setIsSaved(false), 3000); }, 1500);
   };
 
-  const renderGrowthPills = (pills: string[], activePill: string) => {
-    return (
-      <div className="flex flex-wrap gap-1.5 pt-1">
-        {pills.map((pill, idx) => (
-          <span
-            key={idx}
-            className={`px-2 py-0.5 rounded text-[10px] font-medium border ${
-              pill.toLowerCase() === activePill.toLowerCase()
-                ? 'bg-brand-crimson/10 border-brand-crimson text-brand-crimson font-bold'
-                : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'
-            }`}
-          >
-            {pill}
-          </span>
-        ))}
-      </div>
-    );
+  // Fake data: the time / brands filters reorder the growing-attribute lists (and 'All brands' shows every pill)
+  const view = (pills: string[], key: string, brandList = false) => {
+    const k = Math.floor(jit(key + time + (brandList ? brands : ''), 0.5) * 100) % pills.length;
+    const rot = [...pills.slice(k), ...pills.slice(0, k)];
+    return brandList && brands === '5 brands' ? rot.slice(0, Math.max(2, pills.length - 1)) : rot;
   };
+
+  const key = Object.values(applied).join('|');
+  // Slider = how many growing-attribute lists (social + brands, 10 in all) contain a match for the confirmed attributes,
+  // blended with how well the similar products are selling for those attributes
+  const lists = GROWTH.flatMap(([g, pills]) => [false, true].map(b => view(pills, g + pills[0], b).some(p => matches(p, applied[g]))));
+  const matchCount = lists.filter(Boolean).length;
+  const salesIndex = SIMILAR.reduce((n, p) => n + jit(key + p.sku, 0.25), 0) / SIMILAR.length; // 0.75 - 1.25
+  const score = 0.65 * (matchCount / lists.length) + 0.35 * Math.min(1, Math.max(0, (salesIndex - 0.75) / 0.5));
+  const perf = { ...PERF[score > 0.62 ? 0 : score > 0.4 ? 1 : 2], left: `${(6 + score * 88).toFixed(1)}%` };
+  const growth = (brandList: boolean) => (
+    <div className="grid grid-cols-5 gap-2.5 mt-3">
+      {GROWTH.map(([group, pills]) => (
+        <div key={group} className="bg-slate-50 border border-slate-200 rounded-md p-2">
+          <p className="text-[10px] font-bold text-slate-800 mb-2">{group}</p>
+          <div className="space-y-1.5">
+            {view(pills, group + pills[0], brandList).map(p => {
+              const on = matches(p, cfg[group]);
+              return <span key={p} className={`block text-center border rounded px-1.5 py-0.5 text-[9px] ${on ? 'border-brand-crimson bg-brand-crimson/10 text-brand-crimson font-bold' : 'border-slate-200 bg-white text-slate-600'}`}>{p}</span>;
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+  const selectCls = 'border border-slate-200 rounded px-2 py-1 text-[10px] text-slate-600 bg-white focus:outline-hidden cursor-pointer';
 
   return (
-    <div className="space-y-6">
-      {/* Back button and title */}
-      <div className="flex items-center gap-2">
-        <button
-          onClick={onBack}
-          className="p-1 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-md cursor-pointer transition"
-        >
-          <ArrowLeft size={16} />
-        </button>
-        <h1 className="text-base font-bold text-slate-800">
-          {productId} • Women Heel
-        </h1>
+    <div className="space-y-5">
+      <div className="flex items-center gap-3 border-b border-slate-200 pb-3">
+        <button aria-label="Back to list" onClick={onBack} className="p-1 text-slate-600 hover:bg-slate-100 rounded-md cursor-pointer"><ArrowLeft size={14} /></button>
+        <h1 className="text-sm font-bold text-slate-700">{productId} • Women Heel</h1>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* LEFT COLUMN: Image and Core Attributes */}
-        <div className="lg:col-span-1 space-y-6">
-          {/* Performance Indicator Card */}
-          <div className="bg-white border border-brand-border rounded-xl p-5 shadow-xs">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Performance Indicator</span>
-              <span className="text-xs font-bold text-emerald-600">HIGH PERFORMANCE</span>
-            </div>
-            
-            {/* Horizontal Gauge Bar */}
-            <div className="relative pt-2">
-              <div className="h-2 w-full bg-slate-100 rounded-full flex overflow-hidden">
-                <div className="w-1/3 bg-red-200"></div>
-                <div className="w-1/3 bg-yellow-200"></div>
-                <div className="w-1/3 bg-emerald-200"></div>
-              </div>
-              {/* Slider thumb position indicator */}
-              <div className="absolute top-1 right-[15%] h-4 w-1 bg-slate-800 rounded-xs"></div>
-            </div>
-            <div className="flex justify-between text-[9px] text-slate-400 font-bold uppercase mt-2">
-              <span>Low</span>
-              <span>Medium</span>
-              <span>High</span>
-            </div>
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-6">
+        {/* Image + category tiles */}
+        <div className="border border-slate-300 rounded-xl shadow-xs p-0 overflow-hidden self-start">
+          <div className="flex items-center justify-center bg-white h-80">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={shoeLarge(productId)} alt={productId} className="h-full w-full object-contain" />
           </div>
-
-          {/* Large Image Box */}
-          <div className="bg-white border border-brand-border rounded-xl p-6 shadow-xs flex flex-col items-center justify-center relative min-h-72">
-            <ShoeSvg color={color} className="w-48 h-48 drop-shadow-md text-slate-800" />
-            
-            {/* Category / Assortment pill cards */}
-            <div className="grid grid-cols-2 gap-3 w-full mt-4">
-              <div className="bg-slate-50 border border-slate-100 rounded-lg p-2.5 text-left">
-                <span className="block text-[9px] text-slate-400 font-medium uppercase">Category</span>
-                <span className="text-xs font-bold text-slate-700">Women</span>
+          <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 border-t border-slate-200">
+            {[['Category', 'Women'], ['Assortment', 'Heels']].map(([k, v]) => (
+              <div key={k} className="bg-white border border-slate-300 rounded-lg px-3 py-1.5 shadow-xs">
+                <span className="block text-[8px] text-slate-500">{k}</span>
+                <span className="text-xs font-bold text-slate-800">{v}</span>
               </div>
-              <div className="bg-slate-50 border border-slate-100 rounded-lg p-2.5 text-left">
-                <span className="block text-[9px] text-slate-400 font-medium uppercase">Assortment</span>
-                <span className="text-xs font-bold text-slate-700">Heels</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Product Attributes list */}
-          <div className="bg-white border border-brand-border rounded-xl p-5 shadow-xs space-y-4">
-            <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide border-b border-slate-100 pb-2">Product attributes</h3>
-            
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <span className="block text-[9px] text-slate-400 font-bold uppercase">Color</span>
-                <span className="text-xs font-semibold text-slate-700">{color}</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 font-bold uppercase">Occasion</span>
-                <span className="text-xs font-semibold text-slate-700">{occasion}</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 font-bold uppercase">Ornamentation</span>
-                <span className="text-xs font-semibold text-slate-700">{ornamentation}</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 font-bold uppercase">Toe Type</span>
-                <span className="text-xs font-semibold text-slate-700">{toeType}</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 font-bold uppercase">Heel Type</span>
-                <span className="text-xs font-semibold text-slate-700">{heelType}</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 font-bold uppercase">Closure Type</span>
-                <span className="text-xs font-semibold text-slate-700">{closureType}</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 font-bold uppercase">Print/ Pattern</span>
-                <span className="text-xs font-semibold text-slate-700">{printPattern}</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 font-bold uppercase">Tech</span>
-                <span className="text-xs font-semibold text-slate-700">{tech}</span>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
 
-        {/* RIGHT COLUMN: Growing Attributes & Forms */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Growing Attributes Comparisons */}
-          <div className="bg-white border border-brand-border rounded-xl p-5 shadow-xs space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        {/* Growing attributes */}
+        <div className="border border-slate-300 rounded-xl shadow-xs p-5">
+          <div className="flex items-start justify-between">
+            <div>
+              <h3 className="text-base font-bold text-brand-crimson">Growing Attributes</h3>
+              <p className="text-[10px] text-slate-600 mt-1">Growing attributes based on the category &amp; assortment</p>
+            </div>
+            <select aria-label="Time" value={time} onChange={e => setTime(e.target.value)} className={selectCls}>
+              <option value="1 Month">Time: 1 Month</option>
+              <option value="3 Month">Time: 3 Month</option>
+            </select>
+          </div>
+          <div className="border border-slate-200 rounded-md p-3 mt-4">
+            <h4 className="text-xs font-bold text-slate-800">Growing attributes from social media</h4>
+            <p className="text-[10px] text-slate-500">Growing attributes in terms of engagement rate</p>
+            {growth(false)}
+          </div>
+          <div className="border border-slate-200 rounded-md p-3 mt-3">
+            <div className="flex items-start justify-between">
               <div>
-                <h3 className="text-sm font-bold text-slate-800">Growing Attributes</h3>
-                <p className="text-[10px] text-slate-400">Growing attributes based on the category & assortment</p>
+                <h4 className="text-xs font-bold text-slate-800">Growing attributes from BRANDS</h4>
+                <p className="text-[10px] text-slate-500">Growing attributes based on new launches of selected brands</p>
               </div>
-              <select className="border border-slate-200 rounded px-2 py-1 text-[11px] bg-slate-50 font-semibold text-slate-700 focus:outline-hidden cursor-pointer">
-                <option>Time: 1 Month</option>
-                <option>Time: 3 Month</option>
+              <select aria-label="Brands" value={brands} onChange={e => setBrands(e.target.value)} className={selectCls}>
+                <option value="5 brands">Brands: 5 brands</option>
+                <option value="All brands">Brands: All brands</option>
               </select>
             </div>
-
-            {/* Social Media Attributes list */}
-            <div className="space-y-3.5">
-              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wide flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand-crimson"></span>
-                Growing attributes from social media
-              </h4>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase">Color</span>
-                  {renderGrowthPills(['Jet Black', 'Grey', 'Plum', 'Blush', 'Navy'], color)}
-                </div>
-                <div className="space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase">Ornamentation</span>
-                  {renderGrowthPills(['Rhinestone', 'Shimmer', 'Pearl', 'Metallic charms', 'Sparkle charms'], ornamentation)}
-                </div>
-                <div className="space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase">Occasion</span>
-                  {renderGrowthPills(['Formal', 'Festive', 'Party', 'Cocktail', 'Evening'], occasion)}
-                </div>
-                <div className="space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase">Toe type</span>
-                  {renderGrowthPills(['Pointed toe', 'Open toe', 'Tapered toe'], 'Pointed toe')}
-                </div>
-                <div className="space-y-1 md:col-span-2">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase">Heel type</span>
-                  {renderGrowthPills(['Kitten heel', 'Slim stiletto', 'High block', 'Flared heel'], heelType)}
-                </div>
-              </div>
-            </div>
-
-            {/* Brands Attributes list */}
-            <div className="border-t border-slate-100 pt-4 space-y-3.5">
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wide flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full bg-slate-400"></span>
-                  Growing attributes from BRANDS
-                </h4>
-                <select className="border border-slate-200 rounded px-1.5 py-0.5 text-[10px] bg-slate-50 font-semibold text-slate-500 focus:outline-hidden cursor-pointer">
-                  <option>Brands: 5 brands</option>
-                  <option>Brands: All brands</option>
-                </select>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase">Color</span>
-                  {renderGrowthPills(['Jet Black', 'Grey', 'Plum', 'Blush', 'Navy'], color)}
-                </div>
-                <div className="space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase">Ornamentation</span>
-                  {renderGrowthPills(['Rhinestone', 'Shimmer', 'Pearl', 'Metallic charms', 'Sparkle charms'], ornamentation)}
-                </div>
-                <div className="space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase">Occasion</span>
-                  {renderGrowthPills(['Formal', 'Festive', 'Party', 'Cocktail', 'Evening'], occasion)}
-                </div>
-                <div className="space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase">Toe type</span>
-                  {renderGrowthPills(['Pointed toe', 'Open toe', 'Tapered toe'], 'Pointed toe')}
-                </div>
-                <div className="space-y-1 md:col-span-2">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase">Heel type</span>
-                  {renderGrowthPills(['Kitten heel', 'Slim stiletto', 'High block', 'Flared heel'], heelType)}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Configure Attributes Card */}
-          <div className="bg-white border border-brand-border rounded-xl p-5 shadow-xs space-y-4">
-            <div>
-              <h3 className="text-sm font-bold text-slate-800">Configure Product Attributes</h3>
-              <p className="text-[10px] text-slate-400 mt-1">Select attributes from dropdown to view changes in sales intelligence, estimated market performance & social media trend score</p>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-              <div className="space-y-1">
-                <label className="text-[9px] font-bold text-slate-400 uppercase">Color</label>
-                <select value={color} onChange={e => setColor(e.target.value)} className="w-full border border-slate-200 rounded px-2 py-1.5 text-xs bg-slate-50 font-medium text-slate-700 cursor-pointer">
-                  <option value="Black">Black</option>
-                  <option value="Jet Black">Jet Black</option>
-                  <option value="Ivory White">Ivory White</option>
-                  <option value="Rose Gold">Rose Gold</option>
-                  <option value="Emerald Green">Emerald Green</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[9px] font-bold text-slate-400 uppercase">Occasion</label>
-                <select value={occasion} onChange={e => setOccasion(e.target.value)} className="w-full border border-slate-200 rounded px-2 py-1.5 text-xs bg-slate-50 font-medium text-slate-700 cursor-pointer">
-                  <option value="Party wear">Party wear</option>
-                  <option value="Wedding">Wedding</option>
-                  <option value="Formal">Formal</option>
-                  <option value="Festive">Festive</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[9px] font-bold text-slate-400 uppercase">Ornamentation</label>
-                <select value={ornamentation} onChange={e => setOrnamentation(e.target.value)} className="w-full border border-slate-200 rounded px-2 py-1.5 text-xs bg-slate-50 font-medium text-slate-700 cursor-pointer">
-                  <option value="Shimmer">Shimmer</option>
-                  <option value="Pearl Embellishment">Pearl Embellishment</option>
-                  <option value="Minimal Stitch">Minimal Stitch</option>
-                  <option value="Metallic Finish">Metallic Finish</option>
-                  <option value="Gold Charms">Gold Charms</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[9px] font-bold text-slate-400 uppercase">Toe Type</label>
-                <select value={toeType} onChange={e => setToeType(e.target.value)} className="w-full border border-slate-200 rounded px-2 py-1.5 text-xs bg-slate-50 font-medium text-slate-700 cursor-pointer">
-                  <option value="Round toe">Round toe</option>
-                  <option value="Pointed toe">Pointed toe</option>
-                  <option value="Open toe">Open toe</option>
-                  <option value="Square toe">Square toe</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[9px] font-bold text-slate-400 uppercase">Heel Type</label>
-                <select value={heelType} onChange={e => setHeelType(e.target.value)} className="w-full border border-slate-200 rounded px-2 py-1.5 text-xs bg-slate-50 font-medium text-slate-700 cursor-pointer">
-                  <option value="Stiletto heel">Stiletto heel</option>
-                  <option value="Slim stiletto">Slim stiletto</option>
-                  <option value="Block heel">Block heel</option>
-                  <option value="Kitten heel">Kitten heel</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[9px] font-bold text-slate-400 uppercase">Closure Type</label>
-                <select value={closureType} onChange={e => setClosureType(e.target.value)} className="w-full border border-slate-200 rounded px-2 py-1.5 text-xs bg-slate-50 font-medium text-slate-700 cursor-pointer">
-                  <option value="Slip on">Slip on</option>
-                  <option value="Buckle">Buckle</option>
-                  <option value="Lace up">Lace up</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[9px] font-bold text-slate-400 uppercase">Print/ Pattern</label>
-                <select value={printPattern} onChange={e => setPrintPattern(e.target.value)} className="w-full border border-slate-200 rounded px-2 py-1.5 text-xs bg-slate-50 font-medium text-slate-700 cursor-pointer">
-                  <option value="Solid">Solid</option>
-                  <option value="Print">Print</option>
-                  <option value="Pattern">Pattern</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[9px] font-bold text-slate-400 uppercase">Tech</label>
-                <select value={tech} onChange={e => setTech(e.target.value)} className="w-full border border-slate-200 rounded px-2 py-1.5 text-xs bg-slate-50 font-medium text-slate-700 cursor-pointer">
-                  <option value="Arch support">Arch support</option>
-                  <option value="Cushioned">Cushioned</option>
-                  <option value="Anti-slip">Anti-slip</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-              {isSaved ? (
-                <div className="flex items-center gap-1.5 text-emerald-600 text-xs font-bold">
-                  <Check size={14} />
-                  <span>Attributes Selected Successfully!</span>
-                </div>
-              ) : (
-                <div></div>
-              )}
-              <button
-                onClick={handleConfirm}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs rounded-md shadow-xs transition duration-200 cursor-pointer"
-              >
-                Confirm attribute selection
-              </button>
-            </div>
+            {growth(true)}
           </div>
         </div>
       </div>
 
-      {/* SALES INTELLIGENCE & SIMILAR PRODUCTS SECTION */}
-      <div className="bg-emerald-50/40 border border-emerald-100 rounded-xl p-5 shadow-xs space-y-4">
-        <div className="flex items-center justify-between">
+      {/* Configure attributes */}
+      <div className="border border-blue-200 rounded-xl p-5 shadow-xs">
+        <h3 className="text-base font-bold text-brand-crimson">Configure Product Attributes</h3>
+        <p className="text-[10px] text-slate-600 mt-1">Select attributes from dropdown to view changes in sales intelligence, estimated market performance &amp; social media trend score</p>
+        <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mt-4">
+          {FIELDS.map(([label, opts]) => (
+            <label key={label} className="block bg-blue-50 border-l-2 border-blue-200 rounded-sm px-2.5 py-2">
+              <span className="block text-[9px] font-bold text-slate-700 uppercase">{label}</span>
+              <select aria-label={label} value={cfg[label]} onChange={e => setCfg({ ...cfg, [label]: e.target.value })} className={`${sel} mt-1`}>
+                {opts.map(o => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+        <div className="flex items-center justify-end gap-4 mt-4">
+          {isSaved && <span className="flex items-center gap-1.5 text-positive-green text-xs font-bold"><Check size={14} /> Attributes Selected Successfully!</span>}
+          <button onClick={handleConfirm} disabled={updating} className="px-4 py-2 bg-slate-900 hover:bg-slate-700 disabled:bg-slate-500 disabled:cursor-wait text-white text-[10px] rounded-md cursor-pointer flex items-center gap-2">
+            {updating && <span className="h-3 w-3 border-2 border-white/40 border-t-white rounded-full animate-spin" />}
+            {updating ? 'Updating predictions…' : 'Confirm attribute selection'}
+          </button>
+        </div>
+      </div>
+
+      {/* Sales intelligence */}
+      <div className={`border border-emerald-300 rounded-xl p-5 shadow-xs transition-opacity ${updating ? 'opacity-50' : ''}`}>
+        <div className="flex items-start justify-between">
           <div>
-            <h3 className="text-sm font-bold text-emerald-800 flex items-center gap-1.5">
-              <Sparkles size={16} className="text-emerald-600" />
-              Sales Intelligence & Similar Products
-            </h3>
-            <p className="text-[10px] text-emerald-700 mt-1">Similar products based on the chosen attributes</p>
+            <h3 className="text-base font-bold text-brand-crimson">Sales Intelligence &amp; Similar Products</h3>
+            <p className="text-[10px] text-slate-600 mt-1">Similar products based on the chosen attributes</p>
           </div>
-          <span className="text-[10px] bg-emerald-100 border border-emerald-200 text-emerald-800 font-bold px-2 py-0.5 rounded-sm">
-            Results based on attributes selected
-          </span>
+          <span className="text-[10px] bg-slate-100 text-slate-600 px-3 py-1.5 rounded">Results based on attributes selected</span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+          {SIMILAR.map((p, i) => {
+            // similar products re-rank and their sales numbers shift with the confirmed attributes
+            const j = jit(key + p.sku, 0.25);
+            const ranked = ['HIGH', 'MID', 'LOW'][Math.min(2, Math.max(0, i + (score < 0.3 ? 1 : 0) - (score > 0.62 && i > 0 ? 1 : 0)))];
+            return (
+              <div key={p.sku} className="border border-slate-300 rounded-lg p-3 shadow-xs">
+                <p className="text-xs font-bold text-slate-800">{p.name}</p>
+                <p className="text-[8px] text-slate-500">{p.sku}</p>
+                <div className="flex items-center justify-between mt-2">
+                  <span className={`text-[8px] font-bold ${p.brand === 'METRO' ? 'text-brand-crimson' : 'text-brand-crimson'}`}>{p.brand}</span>
+                  <span className={`text-[8px] font-bold ${ranked === 'HIGH' ? 'text-positive-green' : ranked === 'MID' ? 'text-sky-500' : 'text-brand-crimson'}`}>{ranked} PERFORMING</span>
+                </div>
+                <div className="flex flex-wrap gap-1 mt-2">
+                  {p.tags.map(([k, v]) => <span key={k} className="border border-slate-200 bg-slate-50 rounded-xs px-1 py-0.5 text-[7px] text-slate-700"><b className="uppercase">{k}</b> : {k === 'Color' && i === 0 ? applied.Color : v}</span>)}
+                </div>
+                <div className="grid grid-cols-2 gap-2 mt-3 text-[7px] text-slate-500 uppercase">
+                  <div>Rate of sales<b className="block text-[9px] text-slate-800 normal-case">{(p.rate * j).toFixed(1)} units/day</b></div>
+                  <div>Sales volume<b className="block text-[9px] text-slate-800 normal-case">{Math.round(p.vol * j).toLocaleString()} units/mo</b></div>
+                  <div>Last launch<b className="block text-[9px] text-slate-800 normal-case">{p.launch}</b></div>
+                  <div>Price point<b className="block text-[9px] text-slate-800 normal-case">Rs. {p.price}</b></div>
+                </div>
+              </div>
+            );
+          })}
         </div>
 
-        {/* Similar items grids */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Card 1 */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs flex flex-col space-y-3">
+        <h3 className="text-base font-bold text-brand-crimson mt-6">Product Performance</h3>
+        <p className="text-[10px] text-slate-600 mt-1">Product performance based on the chosen attributes</p>
+        <div className="mt-4 border-2 border-slate-500 rounded-xl shadow-md px-8 py-6">
+          <div className="flex items-end justify-between gap-6">
             <div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800">Midnight Spark Stiletto</span>
-                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-sm bg-emerald-50 text-emerald-600 border border-emerald-100">
-                  HIGH PERFORMING
-                </span>
-              </div>
-              <span className="text-[9px] text-slate-400 font-bold uppercase">GLM-ST-1021</span>
+              <p className="text-xs font-bold text-slate-700 tracking-wide">PERFORMANCE INDICATOR</p>
+              <p className="text-[11px] text-slate-500 mt-1">{matchCount} of {lists.length} growing-attribute lists match · similar-products sales index {salesIndex.toFixed(2)}</p>
             </div>
-
-            <div className="flex items-center gap-2 border-y border-slate-100 py-2">
-              <span className="text-[9px] font-bold text-blue-700 uppercase bg-blue-50 px-1.5 py-0.5 rounded-sm">METRO</span>
-            </div>
-
-            <div className="flex flex-wrap gap-1 text-[9px] text-slate-500 font-semibold uppercase">
-              <span className="bg-slate-50 border border-slate-100 rounded-xs px-1.5 py-0.5">Color: Jet Black</span>
-              <span className="bg-slate-50 border border-slate-100 rounded-xs px-1.5 py-0.5">Ornamentation: Micro glitter</span>
-              <span className="bg-slate-50 border border-slate-100 rounded-xs px-1.5 py-0.5">Toe type: Pointy Toe</span>
-              <span className="bg-slate-50 border border-slate-100 rounded-xs px-1.5 py-0.5">Heel type: Stiletto Heel</span>
-              <span className="bg-slate-50 border border-slate-100 rounded-xs px-1.5 py-0.5">Occasion: Formal</span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 pt-1 border-t border-slate-100 text-left">
-              <div>
-                <span className="block text-[9px] text-slate-400 uppercase">Rate of Sales</span>
-                <span className="text-[11px] font-bold text-slate-700">4.8 units/day</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 uppercase">Sales Volume</span>
-                <span className="text-[11px] font-bold text-slate-700">1,440 units/mo</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 uppercase">Last Launch</span>
-                <span className="text-[11px] font-bold text-slate-700">15 Oct 2025</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 uppercase">Price Point</span>
-                <span className="text-[11px] font-bold text-slate-700">Rs. 2300</span>
-              </div>
-            </div>
+            <span className={`text-base font-extrabold tracking-wide ${perf.cls}`}>{perf.label}</span>
           </div>
-
-          {/* Card 2 */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs flex flex-col space-y-3">
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800">Noir Shimmer Pump</span>
-                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-sm bg-emerald-50 text-emerald-600 border border-emerald-100">
-                  HIGH PERFORMING
-                </span>
-              </div>
-              <span className="text-[9px] text-slate-400 font-bold uppercase">GLM-PM-7844</span>
-            </div>
-
-            <div className="flex items-center gap-2 border-y border-slate-100 py-2">
-              <span className="text-[9px] font-bold text-emerald-700 uppercase bg-emerald-50 px-1.5 py-0.5 rounded-sm">MOCHI</span>
-            </div>
-
-            <div className="flex flex-wrap gap-1 text-[9px] text-slate-500 font-semibold uppercase">
-              <span className="bg-slate-50 border border-slate-100 rounded-xs px-1.5 py-0.5">Color: Charcoal Black</span>
-              <span className="bg-slate-50 border border-slate-100 rounded-xs px-1.5 py-0.5">Ornamentation: Shimmer</span>
-              <span className="bg-slate-50 border border-slate-100 rounded-xs px-1.5 py-0.5">Toe type: Pointy Toe</span>
-              <span className="bg-slate-50 border border-slate-100 rounded-xs px-1.5 py-0.5">Heel type: Stiletto Heel</span>
-              <span className="bg-slate-50 border border-slate-100 rounded-xs px-1.5 py-0.5">Occasion: Party</span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 pt-1 border-t border-slate-100 text-left">
-              <div>
-                <span className="block text-[9px] text-slate-400 uppercase">Rate of Sales</span>
-                <span className="text-[11px] font-bold text-slate-700">3.5 units/day</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 uppercase">Sales Volume</span>
-                <span className="text-[11px] font-bold text-slate-700">1,050 /mo</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 uppercase">Last Launch</span>
-                <span className="text-[11px] font-bold text-slate-700">23 Nov 2025</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 uppercase">Price Point</span>
-                <span className="text-[11px] font-bold text-slate-700">Rs. 1800</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Card 3 */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs flex flex-col space-y-3">
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800">Emerald Sky Loafer</span>
-                <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-sm bg-blue-50 text-blue-600 border border-blue-100">
-                  MID PERFORMING
-                </span>
-              </div>
-              <span className="text-[9px] text-slate-400 font-bold uppercase">GLM-LI-7889</span>
-            </div>
-
-            <div className="flex items-center gap-2 border-y border-slate-100 py-2">
-              <span className="text-[9px] font-bold text-blue-700 uppercase bg-blue-50 px-1.5 py-0.5 rounded-sm">METRO</span>
-            </div>
-
-            <div className="flex flex-wrap gap-1 text-[9px] text-slate-500 font-semibold uppercase">
-              <span className="bg-slate-50 border border-slate-100 rounded-xs px-1.5 py-0.5">Color: Emerald Green</span>
-              <span className="bg-slate-50 border border-slate-100 rounded-xs px-1.5 py-0.5">Ornamentation: Gold buckle</span>
-              <span className="bg-slate-50 border border-slate-100 rounded-xs px-1.5 py-0.5">Toe type: Square Toe</span>
-              <span className="bg-slate-50 border border-slate-100 rounded-xs px-1.5 py-0.5">Heel type: Flat Heel</span>
-              <span className="bg-slate-50 border border-slate-100 rounded-xs px-1.5 py-0.5">Occasion: Casual</span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 pt-1 border-t border-slate-100 text-left">
-              <div>
-                <span className="block text-[9px] text-slate-400 uppercase">Rate of Sales</span>
-                <span className="text-[11px] font-bold text-slate-700">5.2 units/day</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 uppercase">Sales Volume</span>
-                <span className="text-[11px] font-bold text-slate-700">1,560 /mo</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 uppercase">Last Launch</span>
-                <span className="text-[11px] font-bold text-slate-700">05 Sep 2025</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 uppercase">Price Point</span>
-                <span className="text-[11px] font-bold text-slate-700">Rs. 2500</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Product Performance block inside sales intelligence */}
-        <div className="bg-white border border-slate-100 p-4 rounded-xl flex items-center justify-between shadow-2xs">
-          <div className="flex-1 max-w-md">
-            <span className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Product Performance</span>
-            <span className="text-[11px] text-slate-500">Estimated performance of configured item based on attributes selected</span>
-            <div className="relative pt-3">
-              <div className="h-1.5 w-full bg-slate-100 rounded-full flex overflow-hidden">
-                <div className="w-1/3 bg-red-200"></div>
-                <div className="w-1/3 bg-yellow-200"></div>
-                <div className="w-1/3 bg-emerald-200"></div>
-              </div>
-              {/* Slider thumb */}
-              <div className="absolute top-2 right-[20%] h-3.5 w-1 bg-slate-800"></div>
-            </div>
-            <div className="flex justify-between text-[8px] text-slate-400 font-bold uppercase mt-1">
-              <span>Low</span>
-              <span>Medium</span>
-              <span>High</span>
-            </div>
-          </div>
-          <div className="text-right">
-            <span className="block text-[9px] text-slate-400 font-bold uppercase">Estimated Performance</span>
-            <span className="text-sm font-bold text-emerald-600">HIGH PERFORMANCE</span>
-          </div>
+          <div className="mt-6"><PerfBar left={perf.left} /></div>
         </div>
       </div>
 
-      {/* Footer view actions */}
-      <div className="flex items-center justify-end gap-3 pt-4">
-        <button className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 font-semibold text-xs rounded-md shadow-xs transition-all duration-200 cursor-pointer">
-          Download Report
-        </button>
-        <button
-          onClick={onConfirmSelection}
-          className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs rounded-md shadow-xs transition-all duration-200 cursor-pointer"
-        >
-          Confirm SKU Selection
-        </button>
+      <div className="flex items-center justify-end gap-3">
+        <button onClick={() => window.print()} className="px-4 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs rounded-md shadow-xs cursor-pointer">Download Report</button>
+        <button onClick={onConfirmSelection} className="px-4 py-2 bg-slate-700 hover:bg-slate-900 text-white text-xs rounded-md cursor-pointer flex items-center gap-2"><Save size={12} /> Confirm SKU Selection</button>
       </div>
     </div>
   );

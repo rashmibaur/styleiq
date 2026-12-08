@@ -2,13 +2,29 @@ import React, { useState } from 'react';
 import CollectionListTable from './CollectionListTable';
 import ImageUploadWizard from './ImageUploadWizard';
 import ProductAttributeSelection from './ProductAttributeSelection';
+import ProductFilterBar from '../ui/ProductFilterBar';
+import { DEFAULT_FILTERS, ProductFilters } from '../../data/products';
 
 interface NewProductIntelligenceProps {
   onNavigateToLaunch: (productId: string) => void;
+  finalised: string[];
+  active: boolean;
 }
 
-export default function NewProductIntelligence({ onNavigateToLaunch }: NewProductIntelligenceProps) {
+export default function NewProductIntelligence({ onNavigateToLaunch, finalised, active }: NewProductIntelligenceProps) {
   const [activeSubView, setActiveSubView] = useState<'list' | 'upload' | 'detail'>('list');
+  const [filters, setFilters] = useState<ProductFilters>(DEFAULT_FILTERS);
+  const [ready, setReady] = useState(true); // false while a freshly uploaded batch is being analysed
+  const [seen, setSeen] = useState(finalised.length);
+  if (seen !== finalised.length) { setSeen(finalised.length); setActiveSubView('list'); }
+
+  const handleAnalyse = (names: { season: string; batch: string }) => {
+    setFilters(f => ({ ...f, season: names.season || f.season, batch: names.batch || f.batch }));
+    setReady(false);
+    setActiveSubView('list');
+    setTimeout(() => setReady(true), 5000);
+  };
+
   const [selectedProductId, setSelectedProductId] = useState<string>('WH-A92K7');
 
   const handleViewDetail = (productId: string) => {
@@ -16,28 +32,22 @@ export default function NewProductIntelligence({ onNavigateToLaunch }: NewProduc
     setActiveSubView('detail');
   };
 
-  if (activeSubView === 'detail') {
-    return (
+  const detail = activeSubView === 'detail';
+  return (
+    <>
+    {detail && (
       <ProductAttributeSelection
         productId={selectedProductId}
         onBack={() => setActiveSubView('list')}
         onConfirmSelection={() => onNavigateToLaunch(selectedProductId)}
       />
-    );
-  }
-
-  return (
-    <div className="space-y-6">
-      {/* View Title */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">New Product Intelligence</h1>
-          <p className="text-xs text-slate-400 mt-1">Review and analyze your product catalogue across key performance indicators and potential.</p>
-        </div>
-      </div>
+    )}
+    {/* kept mounted behind the detail view so list statuses keep their progress */}
+    <div hidden={detail} className="space-y-5">
+      <ProductFilterBar filters={filters} onChange={setFilters} />
 
       {/* Navigation Sub-Tabs */}
-      <div className="border-b border-slate-200 flex gap-4 pt-2">
+      <div className="border-b border-slate-200 flex gap-8">
         <button
           onClick={() => setActiveSubView('upload')}
           className={`pb-2.5 text-xs font-bold uppercase tracking-wider border-b-2 cursor-pointer transition-all ${
@@ -66,14 +76,19 @@ export default function NewProductIntelligence({ onNavigateToLaunch }: NewProduc
           <CollectionListTable
             onViewProductDetail={handleViewDetail}
             onNavigateToUpload={() => setActiveSubView('upload')}
+            filters={filters}
+            ready={ready}
+            active={active && !detail}
+            finalised={finalised}
           />
         ) : (
           <ImageUploadWizard
-            onProceed={() => setActiveSubView('list')}
+            onProceed={handleAnalyse}
             onNavigateToList={() => setActiveSubView('list')}
           />
         )}
       </div>
     </div>
+    </>
   );
 }

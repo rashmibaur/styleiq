@@ -10,16 +10,17 @@ import {
   Line,
   CartesianGrid
 } from 'recharts';
-import { ArrowLeft, Check, Download, Calendar } from 'lucide-react';
-import { ShoeSvg } from './CollectionListTable';
-import { demandForecastSummaryData, launchPlanMatrixData } from '../../data/mockData';
+import { ArrowLeft, Check, Save } from 'lucide-react';
+import { shoeLarge } from '../../data/products';
+import { launchPlanMatrixData } from '../../data/mockData';
 
 interface LaunchIntelligenceProps {
   productId: string;
   onBack: () => void;
+  onFinalise: (productId: string) => void;
 }
 
-export default function LaunchIntelligence({ productId, onBack }: LaunchIntelligenceProps) {
+export default function LaunchIntelligence({ productId, onBack, onFinalise }: LaunchIntelligenceProps) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true);
@@ -28,10 +29,17 @@ export default function LaunchIntelligence({ productId, onBack }: LaunchIntellig
   const [timeRange, setTimeRange] = useState('3 Month');
   const [isSaved, setIsSaved] = useState(false);
 
-  const handleAddToList = () => {
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 3000);
-  };
+  // Fake forecast: 3 months uses the prototype curve, 6 months extends it with a seasonal dip
+  const months = timeRange === '6 Month' ? ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'] : ['Apr', 'May', 'Jun'];
+  const demandForecastSummaryData = months.map((month, i) => {
+    const mid = [3300, 3950, 4300, 3900, 3500, 4100][i];
+    const lower = Math.round(mid * (0.9 - i * 0.015));
+    const upper = Math.round(mid * (1.15 + i * 0.03));
+    return { month, lower, upper, range: [lower, upper], ...(i < 2 ? { actual: mid } : {}) };
+  });
+
+  const [showDone, setShowDone] = useState(false);
+  const handleAddToList = () => setShowDone(true);
 
   // Helper to determine heat matrix styling based on store count
   const getHeatCellClass = (count: number) => {
@@ -82,7 +90,8 @@ export default function LaunchIntelligence({ productId, onBack }: LaunchIntellig
 
           {/* Large Image Container */}
           <div className="bg-white border border-brand-border rounded-xl p-6 shadow-xs flex flex-col items-center justify-center min-h-72">
-            <ShoeSvg color="Jet Black" className="w-48 h-48 drop-shadow-md text-slate-800" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={shoeLarge(productId)} alt={productId} className="h-56 w-full object-contain" />
             
             <div className="grid grid-cols-2 gap-3 w-full mt-4">
               <div className="bg-slate-50 border border-slate-100 rounded-lg p-2.5 text-left">
@@ -97,41 +106,15 @@ export default function LaunchIntelligence({ productId, onBack }: LaunchIntellig
           </div>
 
           {/* Product Attributes Summary */}
-          <div className="bg-white border border-brand-border rounded-xl p-5 shadow-xs space-y-4">
-            <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide border-b border-slate-100 pb-2">Product attributes</h3>
-            <div className="grid grid-cols-2 gap-4 text-xs">
-              <div>
-                <span className="block text-[9px] text-slate-400 font-bold uppercase">Color</span>
-                <span className="font-semibold text-slate-700">Black</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 font-bold uppercase">Occasion</span>
-                <span className="font-semibold text-slate-700">Party wear</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 font-bold uppercase">Ornamentation</span>
-                <span className="font-semibold text-slate-700">Shimmer</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 font-bold uppercase">Toe Type</span>
-                <span className="font-semibold text-slate-700">Round toe</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 font-bold uppercase">Heel Type</span>
-                <span className="font-semibold text-slate-700">Stiletto heel</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 font-bold uppercase">Closure Type</span>
-                <span className="font-semibold text-slate-700">Slip on</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 font-bold uppercase">Print/ Pattern</span>
-                <span className="font-semibold text-slate-700">Solid</span>
-              </div>
-              <div>
-                <span className="block text-[9px] text-slate-400 font-bold uppercase">Tech</span>
-                <span className="font-semibold text-slate-700">Arch support</span>
-              </div>
+          <div className="bg-white border border-blue-200 rounded-xl p-4 shadow-xs">
+            <h3 className="text-xs font-bold text-slate-800 mb-3">Product attributes</h3>
+            <div className="grid grid-cols-2 gap-2.5">
+              {[['Color', 'Black'], ['Occasion', 'Party wear'], ['Ornamentation', 'Shimmer'], ['Toe type', 'Round toe'], ['Heel type', 'Stiletto heel'], ['Closure type', 'Slip on'], ['Print/ pattern', 'Solid'], ['Tech', 'Arch support']].map(([k, v]) => (
+                <div key={k} className="bg-blue-50 border-l-2 border-blue-200 rounded-sm px-2.5 py-2">
+                  <span className="block text-[9px] font-bold text-slate-700 uppercase">{k}</span>
+                  <span className="text-[10px] text-slate-700">{v}</span>
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -140,10 +123,10 @@ export default function LaunchIntelligence({ productId, onBack }: LaunchIntellig
         <div className="lg:col-span-2 space-y-6">
           {/* Demand Forecast Summary */}
           <div className="bg-white border border-brand-border rounded-xl p-5 shadow-xs space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-bold text-slate-800">Demand Forecast Summary</h3>
-                <p className="text-[10px] text-slate-400 mt-1">Expected sales volume and demand prediction envelope</p>
+                <h3 className="text-base font-bold text-brand-crimson">Demand Forecast Summary</h3>
+                
               </div>
               <select
                 value={timeRange}
@@ -156,8 +139,8 @@ export default function LaunchIntelligence({ productId, onBack }: LaunchIntellig
             </div>
 
             {/* Bullet notes box */}
-            <div className="bg-slate-50 border border-slate-100 rounded-lg p-3 text-left">
-              <ul className="text-[11px] text-slate-500 space-y-1.5 list-disc pl-4">
+            <div className="bg-slate-100/70 border border-slate-200 rounded-md px-3 py-2 text-left">
+              <ul className="text-[9px] text-slate-600 space-y-0.5 list-disc pl-4">
                 <li>Forecast is driven mainly by recent sales trends (last 3 months).</li>
                 <li>Product category & previous similar product performance influence the expected demand.</li>
                 <li>Seasonality and recency are considered with different importance where relevant.</li>
@@ -166,7 +149,7 @@ export default function LaunchIntelligence({ productId, onBack }: LaunchIntellig
             </div>
 
             {/* Bounding Envelope Chart */}
-            <div className="h-64 w-full">
+            <div className="h-64 w-full border border-slate-200 rounded-md bg-slate-50/50 pt-2">
               {mounted ? (
                 <ResponsiveContainer width="100%" height="100%">
                 <AreaChart
@@ -210,7 +193,8 @@ export default function LaunchIntelligence({ productId, onBack }: LaunchIntellig
                   <Line
                     type="monotone"
                     dataKey="actual"
-                    stroke="none"
+                    stroke="#EF4444"
+                    strokeWidth={2}
                     dot={{ r: 4.5, fill: '#EF4444', strokeWidth: 0 }}
                     name="Actuals"
                   />
@@ -233,14 +217,14 @@ export default function LaunchIntelligence({ productId, onBack }: LaunchIntellig
 
           {/* Launch Plan Heat Matrix */}
           <div className="bg-white border border-brand-border rounded-xl p-5 shadow-xs space-y-4">
-            <div className="border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold text-slate-800">LAUNCH PLAN</h3>
-              <p className="text-[10px] text-slate-400 mt-1">Store allocation matrix details across clusters and store formats</p>
+            <div>
+              <h3 className="text-base font-bold text-brand-crimson">LAUNCH PLAN</h3>
+              
             </div>
 
             {/* Bullets box */}
-            <div className="bg-slate-50 border border-slate-100 rounded-lg p-3 text-left">
-              <ul className="text-[11px] text-slate-500 space-y-1.5 list-disc pl-4">
+            <div className="bg-slate-100/70 border border-slate-200 rounded-md px-3 py-2 text-left">
+              <ul className="text-[9px] text-slate-600 space-y-0.5 list-disc pl-4">
                 <li>Store allocation is based on predicted demand strength across clusters.</li>
                 <li>High-potential clusters receive wider store coverage to maximize early performance.</li>
                 <li>Store types are selected based on historical success for similar products.</li>
@@ -266,7 +250,7 @@ export default function LaunchIntelligence({ productId, onBack }: LaunchIntellig
                       <span className="block text-[9px] text-slate-400">C</span>
                       <span className="block text-[10px] text-slate-600 font-bold">Store Type</span>
                     </th>
-                    <th className="p-3 text-center w-1/5 border-l border-slate-150">
+                    <th className="p-3 text-center w-1/5 ">
                       <span className="block text-[9px] text-slate-400">Totals</span>
                     </th>
                   </tr>
@@ -295,8 +279,8 @@ export default function LaunchIntelligence({ productId, onBack }: LaunchIntellig
                           <span className="text-[8px] uppercase tracking-wider font-bold opacity-80">Stores</span>
                         </div>
                       </td>
-                      <td className="p-2 text-center border-l border-slate-150">
-                        <div className="mx-auto max-w-[80px] py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 font-bold flex flex-col items-center justify-center">
+                      <td className="p-2 text-center ">
+                        <div className="mx-auto max-w-[80px] py-2.5 text-slate-800 font-bold flex flex-col items-center justify-center">
                           <span className="text-xs font-extrabold">{row.total}</span>
                           <span className="text-[8px] uppercase tracking-wider font-bold text-slate-400">Stores</span>
                         </div>
@@ -304,7 +288,7 @@ export default function LaunchIntelligence({ productId, onBack }: LaunchIntellig
                     </tr>
                   ))}
                   {/* Totals Row */}
-                  <tr className="bg-slate-50 font-bold border-t border-slate-200">
+                  <tr className="font-bold">
                     <td className="p-3 text-left uppercase text-[10px] text-slate-700">
                       TOTALS
                     </td>
@@ -320,9 +304,9 @@ export default function LaunchIntelligence({ productId, onBack }: LaunchIntellig
                       <span className="block text-xs font-extrabold text-slate-800">{launchPlanMatrixData.totals.C}</span>
                       <span className="block text-[8px] uppercase text-slate-400">Stores</span>
                     </td>
-                    <td className="p-3 text-center border-l border-slate-200 bg-slate-100">
-                      <span className="block text-xs font-extrabold text-brand-crimson">{launchPlanMatrixData.totals.overall}</span>
-                      <span className="block text-[8px] uppercase text-brand-crimson/70">Stores</span>
+                    <td className="p-3 text-center">
+                      <span className="block text-xs font-extrabold text-slate-800">{launchPlanMatrixData.totals.overall}</span>
+                      <span className="block text-[8px] uppercase text-slate-500">Stores</span>
                     </td>
                   </tr>
                 </tbody>
@@ -340,16 +324,27 @@ export default function LaunchIntelligence({ productId, onBack }: LaunchIntellig
             <span>Added to Launch Plan!</span>
           </div>
         ) : null}
-        <button className="px-4 py-2 border border-slate-200 hover:bg-slate-50 text-slate-600 font-semibold text-xs rounded-md shadow-xs transition-all duration-200 cursor-pointer">
+        <button onClick={() => window.print()} className="px-4 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs rounded-md shadow-xs cursor-pointer">
           Download Report
         </button>
         <button
           onClick={handleAddToList}
-          className="px-4 py-2 bg-brand-crimson hover:bg-brand-crimson-dark text-white font-bold text-xs rounded-md shadow-xs transition-all duration-200 cursor-pointer"
+          className="px-4 py-2 bg-slate-700 hover:bg-slate-900 text-white text-xs rounded-md cursor-pointer flex items-center gap-2"
         >
-          Add to final list
+          <Save size={12} /> Add to final list
         </button>
       </div>
+
+      {showDone && (
+        <div className="fixed inset-0 bg-black/50 z-[100] flex items-start justify-center pt-0" role="dialog" aria-modal="true">
+          <div className="bg-white rounded-b-xl shadow-xl px-6 py-4 w-[420px] animate-slideDown">
+            <p className="text-sm text-slate-800">Product successfully added to the final assortments launch list!</p>
+            <div className="flex justify-end mt-3">
+              <button onClick={() => onFinalise(productId)} className="px-5 py-1.5 bg-brand-crimson hover:bg-brand-crimson-dark text-white font-bold text-xs rounded-md cursor-pointer">OK</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

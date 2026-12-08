@@ -1,66 +1,30 @@
 'use client';
 
 import React from 'react';
-import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import type { TrendPill } from '../../data/mockData';
 
-export type ChipVariant = 'default' | 'active-positive' | 'active-negative' | 'highlighted-positive' | 'highlighted-negative' | 'neutral';
+const TONE = { green: 'text-[#0b6b4a]', blue: 'text-[#1ba0d8]', red: 'text-[#e11d48]' };
 
-export interface ChipProps {
-  label: string;
-  change?: string;
-  isPositive?: boolean;
-  isNeutral?: boolean;
-  variant?: ChipVariant;
-  onClick?: () => void;
-  className?: string;
-}
-
-/**
- * Chip — replicates the three states from 11.png:
- *  default       → slate fill, neutral text
- *  active-pos    → green stroke + fill, "▲ 5%" green label
- *  active-neg    → red stroke + fill, "▼ 2%" red label — used for highlighted assortment
- *  highlighted-* → color text on white, up/down arrow, used for attribute pills
- *  neutral       → slate bg, muted label "N/A"
- */
-export default function Chip({ label, change, isPositive, isNeutral, variant, onClick, className = '' }: ChipProps) {
-  // Resolve variant from props if not explicitly provided
-  const resolvedVariant: ChipVariant = variant ?? (
-    isNeutral ? 'neutral' :
-    isPositive === true ? 'active-positive' :
-    isPositive === false ? 'active-negative' :
-    'default'
-  );
-
-  const base = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-semibold border transition-all duration-150 select-none';
-
-  const styles: Record<ChipVariant, string> = {
-    'default':               'bg-chip-fill border-outline text-primary-text-grey',
-    'active-positive':       'bg-green-fill border-green-stroke text-positive-green',
-    'active-negative':       'bg-red-fill border-red-stroke text-negative-red',
-    'highlighted-positive':  'bg-white border-green-stroke text-positive-green shadow-xs',
-    'highlighted-negative':  'bg-white border-red-stroke text-negative-red shadow-xs',
-    'neutral':               'bg-chip-fill border-outline text-slate-400',
-  };
-
-  const ArrowIcon = isNeutral ? Minus : isPositive ? TrendingUp : TrendingDown;
-  const iconColor = isNeutral ? 'text-slate-400' : isPositive ? 'text-positive-green' : 'text-negative-red';
-
+// Filled triangle + value, in one of three tones; soft/solid = selected states from the final design
+export default function Chip({ pill, onClick }: { pill: TrendPill; onClick?: () => void }) {
+  const { name, change, hl, tone = 'green' } = pill;
+  const box =
+    hl === 'solid' ? 'bg-[#f0254f] border-[#f0254f] text-white shadow-md'
+    : hl === 'soft' ? 'bg-[#fbd5dc] border-[#e11d48] text-[#333]'
+    : 'bg-white border-[#d9d9d9] text-[#333]';
+  const val = hl === 'solid' ? 'text-white' : TONE[tone];
   return (
     <div
-      role={onClick ? 'button' : undefined}
-      tabIndex={onClick ? 0 : undefined}
       onClick={onClick}
-      onKeyDown={onClick ? (e) => e.key === 'Enter' && onClick() : undefined}
-      className={`${base} ${styles[resolvedVariant]} ${onClick ? 'cursor-pointer hover:scale-[1.02]' : ''} ${className}`}
+      role={onClick ? 'button' : undefined}
+      aria-pressed={onClick ? !!hl : undefined}
+      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] border text-[13px] w-fit select-none ${onClick ? 'cursor-pointer hover:border-[#e11d48]' : ''} ${box}`}
     >
-      <span className="truncate">{label}</span>
-      {change && (
-        <span className={`flex items-center gap-0.5 font-bold text-[10px] ml-0.5 whitespace-nowrap ${iconColor}`}>
-          <ArrowIcon size={9} strokeWidth={2.5} />
-          {change.replace('▲', '').replace('▼', '').trim()}
-        </span>
-      )}
+      <span>{name}</span>
+      <span className={`inline-flex items-center gap-1 font-bold ${val}`}>
+        <svg width="9" height="8" viewBox="0 0 9 8" aria-hidden><path d="M4.5 0L9 8H0z" fill="currentColor" /></svg>
+        {change}
+      </span>
     </div>
   );
 }

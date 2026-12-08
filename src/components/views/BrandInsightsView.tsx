@@ -6,27 +6,16 @@ import { Calendar, X } from 'lucide-react';
 import {
   brandCatalogSpreadData,
   newProductLaunchData,
-  brandAttributesMatrix,
+  matrixFor,
+  productDetailsFor,
   TreemapItem,
 } from '../../data/mockData';
+import { Category, CATEGORY_SCALE, dateFactor, scaleTree, jit } from '../../data/filters';
 import SecondaryButton from '../ui/SecondaryButton';
 
 // Recharts v3 Treemap requires index-signature-compatible data type
 type TreemapDataItem = TreemapItem & { [key: string]: unknown };
 
-// ── Color palette for treemap tiles ─────────────────────────
-// Uses shades and tints of the Primary Chart Color (#4D6C7A) keeping Hue = 199 and Saturation = 23%
-const TREEMAP_COLORS = [
-  '#1f2c32', // L = 16% (Very dark slate/blue-gray)
-  '#27373f', // L = 20%
-  '#2f424b', // L = 24%
-  '#374d58', // L = 28%
-  '#3f5864', // L = 32%
-  '#476471', // L = 36%
-  '#4d6c7a', // The core #4D6C7A color (L = 39%)
-  '#547787', // L = 43%
-  '#5e8597', // L = 48%
-];
 
 // ── Custom SVG Treemap renderer ──────────────────────────────
 
@@ -41,18 +30,42 @@ interface ContentProps {
   index?: number;
   onTileClick?: (name: string) => void;
   activeTile?: string | null;
+  chartId?: string;
 }
 
+// Recharts remounts tiles when its data changes, so remember where each tile last sat and glide from there
+const seenCharts = new Set<string>(); // charts already drawn once: the first draw appears in place, later changes glide
+const lastBox = new Map<string, { x: number; y: number; width: number; height: number }>();
+
 const CustomTreemapContent = (props: ContentProps) => {
-  const { x = 0, y = 0, width = 0, height = 0, name, count, percentage, index = 0, onTileClick, activeTile } = props;
+  const { x: tx = 0, y: ty = 0, width: tw = 0, height: th = 0, name, count, percentage, onTileClick, activeTile, chartId } = props;
 
   const [hovered, setHovered] = useState(false);
+  const key = chartId && name ? `${chartId}|${name}` : null;
+  const target = { x: tx, y: ty, width: tw, height: th };
+  // new tiles grow from their own centre; returning tiles start where they were last drawn
+  const [box, setBox] = useState(() => (key && lastBox.get(key)) || (chartId && seenCharts.has(chartId) ? { x: tx + tw / 2, y: ty + th / 2, width: 0, height: 0 } : target));
+  useEffect(() => {
+    if (!key || !chartId) return;
+    seenCharts.add(chartId);
+    lastBox.set(key, target);
+    const id = requestAnimationFrame(() => setBox(target));
+    return () => cancelAnimationFrame(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, tx, ty, tw, th]);
+  const animated = key !== null;
+  const { x, y, width, height } = animated ? box : target;
 
-  if (width < 24 || height < 24) return null;
+  if (tw < 24 || th < 24) return null;
 
   const isActive = activeTile != null && activeTile === name;
-  const baseFill = TREEMAP_COLORS[index % TREEMAP_COLORS.length];
-  const fill = isActive ? '#e11d48' : baseFill;
+  // Share of catalogue drives the tint (bigger share = darker); the selected tile is the darkest
+  const dimmed = activeTile != null && !isActive;
+  const t = Math.min(1, (parseFloat(percentage ?? '') || 8) / 24) * (dimmed ? 0.18 : 1);
+  const mix = (a: number, b: number) => Math.round(a + (b - a) * t);
+  const fill = isActive ? '#1f2c32' : `rgb(${mix(212, 77)},${mix(222, 108)},${mix(226, 122)})`;
+  const light = !isActive && (dimmed || t < 0.55);
+  const ink = light ? '#475569' : '#FFFFFF';
 
   return (
     <g
@@ -62,60 +75,28 @@ const CustomTreemapContent = (props: ContentProps) => {
       className={onTileClick ? 'cursor-pointer' : ''}
       role={onTileClick ? 'button' : undefined}
       aria-label={name}
+      style={{ transform: `translate(${x}px, ${y}px)`, transition: 'transform 700ms cubic-bezier(0.65, 0, 0.35, 1)' }}
     >
       <rect
-        x={x}
-        y={y}
         width={width}
         height={height}
         fill={fill}
         stroke="#fff"
         strokeWidth={1.5}
         style={{
-          transition: 'all 180ms cubic-bezier(0.4, 0, 0.2, 1)',
+          width, height, // CSS geometry so a resize animates (tiles jumble into place)
+          transition: 'width 700ms cubic-bezier(0.65, 0, 0.35, 1), height 700ms cubic-bezier(0.65, 0, 0.35, 1), fill 400ms',
           filter: hovered ? 'brightness(1.18) saturate(1.05)' : 'none',
         }}
       />
-      {/* Brand / category name */}
       {width > 50 && height > 24 && (
-        <text
-          x={x + 8}
-          y={y + 16}
-          fill="#FFFFFF"
-          fontSize={10}
-          fontWeight="bold"
-          fontFamily="Roboto, sans-serif"
-          pointerEvents="none"
-        >
-          {name}
-        </text>
+        <text x={8} y={16} fill={ink} fontSize={10} fontWeight="bold" fontFamily="var(--font-open-sans), Open Sans, sans-serif" stroke="none" pointerEvents="none">{name}</text>
       )}
-      {/* Count */}
       {width > 70 && height > 40 && (
-        <text
-          x={x + 8}
-          y={y + 29}
-          fill="#CBD5E1"
-          fontSize={9}
-          fontFamily="Roboto, sans-serif"
-          pointerEvents="none"
-        >
-          {count}
-        </text>
+        <text x={8} y={29} fill={ink} fillOpacity={0.85} fontSize={9} fontFamily="var(--font-open-sans), Open Sans, sans-serif" stroke="none" pointerEvents="none">{count}</text>
       )}
-      {/* Percentage */}
       {width > 70 && height > 52 && (
-        <text
-          x={x + 8}
-          y={y + 41}
-          fill="#FFFFFF"
-          fontSize={9}
-          fontWeight="bold"
-          fontFamily="Roboto, sans-serif"
-          pointerEvents="none"
-        >
-          {percentage}
-        </text>
+        <text x={8} y={41} fill={ink} fontSize={9} fontWeight="bold" fontFamily="var(--font-open-sans), Open Sans, sans-serif" stroke="none" pointerEvents="none">{percentage}</text>
       )}
     </g>
   );
@@ -140,7 +121,7 @@ function FilterBadge({ label, onClear }: { label: string; onClear: () => void })
 
 // ── Main component ───────────────────────────────────────────
 
-export default function BrandInsightsView() {
+export default function BrandInsightsView({ category }: { category: Category }) {
   const [mounted, setMounted] = useState(false);
 
   const [dateRange, setDateRange]   = useState({ from: '2026-04-08', to: '2026-04-18' });
@@ -149,6 +130,7 @@ export default function BrandInsightsView() {
   const [selectedCatalogAssortment, setSelectedCatalogAssortment] = useState<string | null>(null);
   const [selectedLaunchAssortment,  setSelectedLaunchAssortment]  = useState<string | null>(null);
   const [selectedLaunchBrand,       setSelectedLaunchBrand]       = useState<string | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
 
@@ -213,33 +195,24 @@ export default function BrandInsightsView() {
     }));
   }, [selectedLaunchAssortment]);
 
-  // ── Filtered attribute matrix ──────────────────────────────
-  const getFilteredAttributesMatrix = useCallback(() => {
-    if (!selectedLaunchAssortment && !selectedLaunchBrand) return brandAttributesMatrix;
+  // ── Attribute matrix follows category + selected assortment / brand ──
+  const getFilteredAttributesMatrix = () => matrixFor(category, selectedLaunchAssortment, selectedLaunchBrand);
 
-    const mod =
-      (selectedLaunchBrand    ? selectedLaunchBrand.charCodeAt(0)    : 0) +
-      (selectedLaunchAssortment ? selectedLaunchAssortment.charCodeAt(0) : 0);
-
-    const heelNames: Record<string, string[]> = {
-      Heels:   ['Stiletto Heel', 'Block Heel', 'Kitten Heel', 'Slim Stiletto', 'Wedge Heel', 'Platform Heel'],
-      Boots:   ['Chunky Sole',   'Flat Sole',  'Block Heel',  'Cuban Heel',    'Lug Sole',   'Low Heel'],
-    };
-
-    return brandAttributesMatrix.map((row, idx) => ({
-      color:         { name: row.color.name,         pct: `${((28 - idx * 3 + mod) % 20) + 10}%` },
-      occasion:      { name: row.occasion.name,      pct: `${((30 - idx * 2 + mod) % 25) + 12}%` },
-      ornamentation: { name: row.ornamentation.name, pct: `${((20 - idx     + mod) % 18) +  8}%` },
-      toe:           { name: row.toe.name,            pct: `${((30 - idx * 4 + mod) % 25) +  8}%` },
-      heel: {
-        name:          selectedLaunchAssortment && heelNames[selectedLaunchAssortment]
-                         ? heelNames[selectedLaunchAssortment][idx % heelNames[selectedLaunchAssortment].length]
-                         : row.heel.name,
-        pct:           `${((30 - idx * 3 + mod) % 20) + 12}%`,
-        isHighlighted: row.heel.isHighlighted,
-      },
-    }));
-  }, [selectedLaunchAssortment, selectedLaunchBrand]);
+  // Scale everything by category and selected date window so the filters visibly change the data
+  const f = CATEGORY_SCALE[category] * dateFactor(dateRange.from, dateRange.to);
+  const seed = category + dateRange.from + dateRange.to;
+  const assortmentSpread = scaleTree(brandCatalogSpreadData.assortmentSpread, f, seed + 'a', category);
+  const catalogBrands    = scaleTree(getFilteredCatalogByBrands(), f, seed + 'b' + selectedCatalogAssortment, category);
+  const launchAssortment = scaleTree(newProductLaunchData.catalogByAssortment, f, seed + 'c', category);
+  const launchBrands     = scaleTree(getFilteredLaunchByBrands(), f, seed + 'd' + selectedLaunchAssortment, category);
+  const pct = (v: string, k: string) => `${Math.min(60, Math.max(3, Math.round(parseInt(v) * jit(seed + k, 0.35))))}%`;
+  const matrix = getFilteredAttributesMatrix().map((r, i) => ({
+    color: { ...r.color, pct: pct(r.color.pct, 'c' + i) },
+    occasion: { ...r.occasion, pct: pct(r.occasion.pct, 'o' + i) },
+    ornamentation: { ...r.ornamentation, pct: pct(r.ornamentation.pct, 'r' + i) },
+    toe: { ...r.toe, pct: pct(r.toe.pct, 't' + i) },
+    heel: { ...r.heel, pct: pct(r.heel.pct, 'h' + i) },
+  }));
 
   const formatDate = (d: string) =>
     new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -310,10 +283,10 @@ export default function BrandInsightsView() {
       {/* ──────────────────────────────────────────────────────── */}
       {/* SECTION 1: Brand Catalogue Spread                        */}
       {/* ──────────────────────────────────────────────────────── */}
-      <section aria-label="Brand Catalogue Spread" className="space-y-4">
+      <section aria-label="Brand Catalogue Spread" className="bg-panel rounded-xl p-5 space-y-4">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <h2 className="text-sm font-bold text-slate-800">Brand Catalogue Spread</h2>
+            <h2 className="text-base font-bold text-brand-crimson">Brand Catalogue Spread</h2>
             <p className="text-[11px] text-slate-400 mt-0.5">Overall catalogue distribution by assortment and brands</p>
           </div>
           {selectedCatalogAssortment && (
@@ -334,11 +307,13 @@ export default function BrandInsightsView() {
             <div className="h-60 w-full rounded-lg overflow-hidden bg-section-background border border-outline">
               <ResponsiveContainer width="100%" height="100%">
                 <Treemap
-                  data={brandCatalogSpreadData.assortmentSpread}
+                  data={assortmentSpread}
+                  isAnimationActive={false}
                   dataKey="size"
                   stroke="#fff"
                   content={
                     <CustomTreemapContent
+                      chartId="catalog-assort"
                       onTileClick={setSelectedCatalogAssortment}
                       activeTile={selectedCatalogAssortment}
                     />
@@ -361,10 +336,11 @@ export default function BrandInsightsView() {
             <div className="h-60 w-full rounded-lg overflow-hidden bg-section-background border border-outline">
               <ResponsiveContainer width="100%" height="100%">
                 <Treemap
-                  data={getFilteredCatalogByBrands()}
+                  data={catalogBrands}
+                  isAnimationActive={false}
                   dataKey="size"
                   stroke="#fff"
-                  content={<CustomTreemapContent />}
+                  content={<CustomTreemapContent chartId="catalog-brands" />}
                 />
               </ResponsiveContainer>
             </div>
@@ -379,10 +355,10 @@ export default function BrandInsightsView() {
       {/* ──────────────────────────────────────────────────────── */}
       {/* SECTION 2: New Product Launch                           */}
       {/* ──────────────────────────────────────────────────────── */}
-      <section aria-label="New Product Launch" className="space-y-4">
+      <section aria-label="New Product Launch" className="bg-panel rounded-xl p-5 space-y-4">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <h2 className="text-sm font-bold text-slate-800">New Product Launch</h2>
+            <h2 className="text-base font-bold text-brand-crimson">New Product Launch</h2>
             <p className="text-[11px] text-slate-400 mt-0.5">Distribution of new products by assortment and brands</p>
           </div>
           <div className="flex gap-2 flex-wrap">
@@ -416,11 +392,13 @@ export default function BrandInsightsView() {
             <div className="h-60 w-full rounded-lg overflow-hidden bg-section-background border border-outline">
               <ResponsiveContainer width="100%" height="100%">
                 <Treemap
-                  data={newProductLaunchData.catalogByAssortment}
+                  data={launchAssortment}
+                  isAnimationActive={false}
                   dataKey="size"
                   stroke="#fff"
                   content={
                     <CustomTreemapContent
+                      chartId="launch-assort"
                       onTileClick={(name) => {
                         setSelectedLaunchAssortment(name);
                         setSelectedLaunchBrand(null);
@@ -448,11 +426,13 @@ export default function BrandInsightsView() {
             <div className="h-60 w-full rounded-lg overflow-hidden bg-section-background border border-outline">
               <ResponsiveContainer width="100%" height="100%">
                 <Treemap
-                  data={getFilteredLaunchByBrands()}
+                  data={launchBrands}
+                  isAnimationActive={false}
                   dataKey="size"
                   stroke="#fff"
                   content={
                     <CustomTreemapContent
+                      chartId="launch-brands"
                       onTileClick={setSelectedLaunchBrand}
                       activeTile={selectedLaunchBrand}
                     />
@@ -473,8 +453,9 @@ export default function BrandInsightsView() {
       {/* ──────────────────────────────────────────────────────── */}
       <section
         aria-label="Attribute by assortment and brand"
-        className="bg-white border border-brand-border rounded-xl p-5 shadow-xs"
+        className="bg-panel rounded-xl p-5"
       >
+        <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-xs">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-bold text-slate-800 flex items-center flex-wrap gap-2">
@@ -523,7 +504,7 @@ export default function BrandInsightsView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
-              {getFilteredAttributesMatrix().map((row, idx) => (
+              {matrix.map((row, idx) => (
                 <tr key={idx} className="hover:bg-section-background transition-colors group">
                   {/* Color */}
                   <td className="px-3 py-3">
@@ -557,13 +538,7 @@ export default function BrandInsightsView() {
                   <td className="px-3 py-3 border-l border-slate-50">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-slate-700 text-[11px]">{row.heel.name}</span>
-                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                        row.heel.isHighlighted
-                          ? 'bg-red-fill text-negative-red border border-red-stroke'
-                          : 'bg-chip-fill text-slate-600'
-                      }`}>
-                        {row.heel.pct}
-                      </span>
+                      <span className="text-[10px] bg-chip-fill text-slate-600 font-bold px-1.5 py-0.5 rounded shrink-0">{row.heel.pct}</span>
                     </div>
                   </td>
                 </tr>
@@ -572,15 +547,59 @@ export default function BrandInsightsView() {
           </table>
         </div>
 
+        </div>
+
         {/* Footer CTA */}
-        <div className="flex items-center justify-end mt-4 pt-3 border-t border-slate-100">
+        <div className="flex items-center justify-end mt-4">
           <SecondaryButton
             id="btn-view-new-products"
             label="View Details of New Products"
             state="active"
+            onClick={() => { setShowDetails(true); setTimeout(() => document.getElementById('product-details')?.scrollIntoView({ behavior: 'smooth' }), 50); }}
           />
         </div>
       </section>
+
+      {showDetails && (
+        <section id="product-details" aria-label="Product details" className="bg-white border border-brand-border rounded-xl p-5 shadow-xs animate-fadeIn">
+          <div className="flex items-start justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-slate-800">
+                Product details by assortment and brand
+                {(selectedLaunchAssortment || selectedLaunchBrand) && (
+                  <span className="text-negative-red font-bold ml-2 text-xs">
+                    (Filtered by {[selectedLaunchAssortment, selectedLaunchBrand].filter(Boolean).join(' + ')})
+                  </span>
+                )}
+              </h2>
+              <p className="text-[11px] text-slate-400 mt-0.5">Product details based on the assortment and brand selected</p>
+            </div>
+            <button onClick={() => setShowDetails(false)} className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 underline cursor-pointer">Close Details</button>
+          </div>
+          <table className="w-full mt-4 text-[11px]">
+            <thead>
+              <tr className="text-slate-400 uppercase tracking-widest text-[10px] border-b border-slate-100 text-left">
+                <th className="py-2 px-3 font-bold">Product</th>
+                {['Color', 'Occasion', 'Ornamentation', 'Toe', 'Heel'].map(h => <th key={h} className="py-2 px-3 font-bold">{h}</th>)}
+                <th className="py-2 px-3 font-bold text-center">View product</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50 text-slate-700">
+              {productDetailsFor(category, selectedLaunchAssortment, selectedLaunchBrand).map(r => (
+                <tr key={r.name} className="hover:bg-section-background">
+                  <td className="py-2.5 px-3 font-bold text-slate-800">{r.name}</td>
+                  <td className="px-3">{r.color}</td>
+                  <td className="px-3 font-bold">{r.occasion}</td>
+                  <td className="px-3">{r.ornamentation}</td>
+                  <td className="px-3">{r.toe}</td>
+                  <td className="px-3">{r.heel}</td>
+                  <td className="px-3 text-center"><a href="#product-details" onClick={e => e.preventDefault()} className="text-brand-crimson font-bold underline">Link</a></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
     </div>
   );
 }

@@ -15,13 +15,18 @@ import {
   CartesianGrid,
 } from 'recharts';
 import {
-  brandVsUserActivityData,
+  brandVsUserActivityData as baseBrandVsUser,
   sentimentByAssortmentData,
   sentimentByAssortmentBrandData,
-  attributeSentimentMatrixData,
-  trendingThemesData,
+  scatterPointsFor,
+  SCATTER_ATTRS,
+  trendingThemesData as baseThemes,
+  keywordsFor,
+  postsFor,
   AttributeSentimentPoint,
 } from '../../data/mockData';
+import { Category, CATEGORY_SCALE, TIME_SCALE, jit, scaleNum, rename } from '../../data/filters';
+import GroupedDropdown, { BrandGroup } from '../ui/GroupedDropdown';
 import Dropdown from '../ui/Dropdown';
 
 // ── Design token colors ───────────────────────────────────────
@@ -83,7 +88,7 @@ function BrandVsUserTooltip({ active, payload, label }: any) {
   );
 }
 
-function GroupedBarChart() {
+function GroupedBarChart({ data: brandVsUserActivityData }: { data: typeof baseBrandVsUser }) {
   const [activeBarIndex, setActiveBarIndex] = useState<number | null>(null);
 
   return (
@@ -162,11 +167,15 @@ function ScatterTooltipContent({ active, payload }: any) {
   );
 }
 
-function ScatterMatrixChart() {
+function ScatterMatrixChart({ f, category, onPick }: { f: number; category: Category; onPick: (name: string | null) => void }) {
   const [activeIndex,   setActiveIndex]   = useState<number | null>(null);
   const [selectedPoint, setSelectedPoint] = useState<AttributeSentimentPoint | null>(null);
   const [assortmentVal, setAssortmentVal] = useState('boots');
-  const [attributeVal,  setAttributeVal]  = useState('color');
+  const [attributeVal,  setAttributeVal]  = useState<keyof typeof SCATTER_ATTRS>('color');
+
+  // dots = the attributes of the chosen type for the chosen assortment
+  const points = scatterPointsFor(category, assortmentVal, attributeVal).map(pt => ({ ...pt, x: scaleNum(pt.x, f, assortmentVal + pt.name) }));
+  const change = () => { setSelectedPoint(null); onPick(null); setActiveIndex(null); };
 
   return (
     <div className="bg-white border border-brand-border rounded-xl p-5 shadow-xs flex flex-col">
@@ -177,11 +186,11 @@ function ScatterMatrixChart() {
         </div>
         <div className="flex gap-2 shrink-0">
           <Dropdown mode="single" label="Assortment"
-            options={[{ value: 'boots', label: 'Boots' }, { value: 'heels', label: 'Heels' }, { value: 'sandals', label: 'Sandals' }]}
-            value={assortmentVal} onChange={setAssortmentVal} />
+            options={['boots', 'heels', 'sandals', 'sneakers', 'flats'].map(v => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }))}
+            value={assortmentVal} onChange={v => { setAssortmentVal(v); change(); }} />
           <Dropdown mode="single" label="Attribute"
-            options={[{ value: 'color', label: 'Color' }, { value: 'occasion', label: 'Occasion' }, { value: 'heel', label: 'Heel Type' }]}
-            value={attributeVal} onChange={setAttributeVal} />
+            options={Object.entries(SCATTER_ATTRS).map(([value, label]) => ({ value, label }))}
+            value={attributeVal} onChange={v => { setAttributeVal(v as keyof typeof SCATTER_ATTRS); change(); }} />
         </div>
       </div>
 
@@ -201,13 +210,13 @@ function ScatterMatrixChart() {
             />
             <Tooltip cursor={{ strokeDasharray: '4 4', stroke: '#cbd5e1' }} content={<ScatterTooltipContent />} />
             <Scatter
-              data={attributeSentimentMatrixData}
+              data={points}
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               onClick={(data: any) =>
-                setSelectedPoint(prev => prev?.name === data.name ? null : (data as AttributeSentimentPoint))
+                { const pt = (data.payload ?? data) as AttributeSentimentPoint; const same = selectedPoint?.name === pt.name; setSelectedPoint(same ? null : pt); onPick(same ? null : pt.name); }
               }
             >
-              {attributeSentimentMatrixData.map((entry, i) => (
+              {points.map((entry, i) => (
                 <Cell
                   key={i}
                   fill={getSentimentColor(entry.sentiment)}
@@ -247,7 +256,7 @@ function ScatterMatrixChart() {
                 </span>
               </p>
               <button
-                onClick={() => setSelectedPoint(null)}
+                onClick={() => { setSelectedPoint(null); onPick(null); }}
                 className="text-slate-400 hover:text-slate-600 cursor-pointer text-lg leading-none"
                 aria-label="Close drill-down"
               >
@@ -309,9 +318,14 @@ function SentimentTooltipContent({ active, payload, label }: any) {
   );
 }
 
-function SentimentStackedChart() {
+function SentimentStackedChart({ f, category }: { f: number; category: Category }) {
   const [mentionBy, setMentionBy] = useState('user');
-  const data = mentionBy === 'user' ? sentimentByAssortmentData : sentimentByAssortmentBrandData;
+  const data = (mentionBy === 'user' ? sentimentByAssortmentData : sentimentByAssortmentBrandData).map(d => ({
+    name: rename(d.name, category),
+    positive: scaleNum(d.positive, f, 's+' + mentionBy + d.name),
+    neutral: scaleNum(d.neutral, f, 's=' + mentionBy + d.name),
+    negative: scaleNum(d.negative, f, 's-' + mentionBy + d.name),
+  }));
 
   return (
     <div className="bg-white border border-brand-border rounded-xl p-5 shadow-xs flex flex-col">
@@ -364,14 +378,35 @@ function TrendingThemesTooltip({ active, payload }: any) {
   );
 }
 
-function HorizontalThemesChart() {
+// Extra themes that can surface when a dot on the sentiment matrix is selected
+const EXTRA_THEMES = [
+  { name: 'Tonal Detailing', category: 'Ornamentation', value: 47000 }, { name: 'Statement Sole', category: 'Sole Type', value: 45000 },
+  { name: 'Sleek Ankle Height', category: 'Heel Type', value: 43500 }, { name: 'Subtle Hardware', category: 'Ornamentation', value: 40000 },
+  { name: 'Textured Leather', category: 'Material', value: 39000 }, { name: 'Matte Noir', category: 'Color', value: 37000 },
+  { name: 'Glossed Black', category: 'Color', value: 35500 }, { name: 'Quiet Luxury', category: 'Style', value: 34000 },
+  { name: 'Clean Silhouette', category: 'Style', value: 32500 }, { name: 'Gradient Tones', category: 'Color', value: 31000 },
+  { name: 'Monochrome Stitch', category: 'Ornamentation', value: 29500 }, { name: 'Premium Finish', category: 'Material', value: 28000 },
+];
+
+function HorizontalThemesChart({ f, theme, onTheme, activePoint }: { f: number; theme: string | null; onTheme: (n: string) => void; activePoint: string | null }) {
+  // Default: overall top themes. With a dot picked: the themes most tied to that attribute, re-weighted and re-ranked
+  const pool = [...baseThemes, ...EXTRA_THEMES.map(t => ({ ...t, rank: 0 }))];
+  const rows = (activePoint
+    ? [...pool].sort((a, b) => jit(activePoint + b.name) - jit(activePoint + a.name)).slice(0, 12)
+        .map(t => ({ ...t, value: Math.round(t.value * jit(activePoint + t.name + 'v', 0.35)) }))
+    : [...pool].sort((a, b) => b.value - a.value).slice(0, 12)
+  ).map(t => ({ ...t, value: scaleNum(t.value, f, 't' + (activePoint ?? '') + t.name) }))
+    .sort((a, b) => b.value - a.value)
+    .map((t, i) => ({ ...t, rank: i + 1, label: t.name }));
+  const trendingThemesData = rows;
   const [activeThemeIndex, setActiveThemeIndex] = useState<number | null>(null);
 
   return (
     <div className="bg-white border border-brand-border rounded-xl p-5 shadow-xs flex flex-col">
       <h3 className="text-[12px] font-bold text-slate-800">Trending themes based on attributes</h3>
-      <p className="text-[10px] text-slate-400 mt-1 mb-4">Growth of attributes in terms of posts and engagement</p>
-      <div className="h-64 w-full">
+      <p className="text-[10px] text-slate-400 mt-1 mb-4">{activePoint ? <>Themes trending with <b className="text-slate-600">{activePoint}</b></> : 'Growth of attributes in terms of posts and engagement'}</p>
+      <div className="relative flex-1 min-h-64 w-full">
+        <div className="absolute inset-0">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
             layout="vertical"
@@ -382,8 +417,8 @@ function HorizontalThemesChart() {
             <CartesianGrid {...GRID_STYLE} horizontal={false} />
             <XAxis type="number" {...AXIS_STYLE} axisLine={false} tickFormatter={fmtK} />
             <YAxis
-              dataKey="name" type="category"
-              {...AXIS_STYLE} stroke="#64748b" width={90}
+              dataKey="label" type="category"
+              {...AXIS_STYLE} stroke="#64748b" width={115}
               tick={{ fontSize: 10, fill: '#475569' }}
             />
             <Tooltip content={<TrendingThemesTooltip />} cursor={{ fill: '#f8fafc' }} />
@@ -392,11 +427,14 @@ function HorizontalThemesChart() {
               radius={[0, 3, 3, 0]} maxBarSize={14}
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               onMouseEnter={(_: any, index: number) => setActiveThemeIndex(index)}
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              onClick={(d: any) => onTheme(d.name)}
+              cursor="pointer"
             >
               {trendingThemesData.map((_, i) => (
                 <Cell
                   key={i}
-                  fill={COLORS.primaryChart}
+                  fill={_.name === theme ? COLORS.crimson : COLORS.primaryChart}
                   fillOpacity={activeThemeIndex === null || activeThemeIndex === i ? 1 : 0.35}
                   style={{ transition: 'fill-opacity 120ms ease' }}
                 />
@@ -404,6 +442,7 @@ function HorizontalThemesChart() {
             </Bar>
           </BarChart>
         </ResponsiveContainer>
+        </div>
       </div>
     </div>
   );
@@ -420,20 +459,36 @@ const TIME_OPTIONS = [
   { value: '12m', label: '12 Months' },
 ];
 
-const BRAND_OPTIONS = [
-  { value: 'gucci',     label: 'Gucci'     },
-  { value: 'prada',     label: 'Prada'     },
-  { value: 'dior',      label: 'Dior'      },
-  { value: 'valentino', label: 'Valentino' },
-  { value: 'versace',   label: 'Versace'   },
-];
+// Brand list and grouping as in the Figma dropdown, in its order
+const slug = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+const BRAND_GROUPS: BrandGroup[] = [
+  ['Aspirational', ['Dior', 'Gucci', 'Jimmy Choo', 'Tom Ford', 'Bally', 'Dsquared2', 'Loewe', 'Prada', 'Miu Miu', 'Ferragamo', 'Valentino Garavani', 'Versace', 'Christian Louboutin', 'Alexander Mcqueen', 'Manolo Blahnik', 'Saint Laurent', 'John Lewis', 'Louis Vuitton', 'Chanel', 'Selfridges', 'Galeries Lafayette']],
+  ['Indian', ['Aparajita Toor', 'Fizzy Goblet', 'Needledust']],
+  ['Competitor', ['Clarks', 'Crocs', 'Deichmann', 'Ecco', 'Geox', 'Pikolinos', 'Vizzano', 'Pedro', 'Jo Mercer', 'Vivaia', 'Zara', 'Dries Van Noten', 'Steve Madden']],
+].map(([label, names]) => ({ label: label as string, options: (names as string[]).map(n => ({ value: slug(n), label: n })) }));
+const ALL_BRANDS = BRAND_GROUPS.flatMap(g => g.options.map(o => o.value));
 
-export default function SocialMediaInsightsView() {
+export default function SocialMediaInsightsView({ category, onCreateProducts }: { category: Category; onCreateProducts?: () => void }) {
   const [mounted,     setMounted]     = useState(false);
   const [timeFilter,  setTimeFilter]  = useState('1m');
-  const [brandFilter, setBrandFilter] = useState<string[]>(['gucci', 'prada', 'dior', 'valentino', 'versace']);
+  const [brandFilter, setBrandFilter] = useState<string[]>(ALL_BRANDS);
 
   useEffect(() => { setMounted(true); }, []);
+
+  const [theme, setTheme] = useState<string | null>(null); // nothing selected until a bar is clicked
+  const shownTheme = theme ?? 'Floral Detail'; // details panel falls back to the lead theme
+  const [keyword, setKeyword] = useState<string | null>(null);
+  const [showMore, setShowMore] = useState(false);
+  const [activePoint, setActivePoint] = useState<string | null>(null);
+  const pickTheme = (t: string) => { setTheme(t); setKeyword(null); setShowMore(true); };
+
+  // Scale by category, time window and share of selected brands
+  const f = CATEGORY_SCALE[category] * TIME_SCALE[timeFilter] * Math.max(0.05, brandFilter.length / ALL_BRANDS.length);
+  const brandVsUser = baseBrandVsUser.map(d => ({
+    name: rename(d.name, category),
+    brand: scaleNum(d.brand, f, 'b' + d.name),
+    user: scaleNum(d.user, f, 'u' + d.name),
+  }));
 
   if (!mounted) {
     return (
@@ -461,39 +516,79 @@ export default function SocialMediaInsightsView() {
           value={timeFilter}
           onChange={setTimeFilter}
         />
-        <Dropdown
-          id="social-brands-filter"
-          mode="multi"
-          label="Brands"
-          options={BRAND_OPTIONS}
-          value={brandFilter}
-          onChange={setBrandFilter}
-        />
+        <GroupedDropdown id="social-brands-filter" label="Brands" groups={BRAND_GROUPS} value={brandFilter} onChange={setBrandFilter} />
+      </div>
+
+      <div>
+        <h2 className="text-base font-bold text-brand-crimson">Social Media Trends</h2>
+        <p className="text-xs text-slate-600 mt-1">Trend signal from social media based on chatter &amp; activity by brands &amp; users around assortments, attributes &amp; keywords</p>
       </div>
 
       {/* ── Row 1: Grouped Bar + Stacked Bar ── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <GroupedBarChart />
-        <SentimentStackedChart />
+        <GroupedBarChart data={brandVsUser} />
+        <SentimentStackedChart f={f} category={category} />
       </div>
 
-      {/* ── Row 2: Scatter Plot + Horizontal Bar ── */}
+      {/* ── Rows 2-3 sit on the grey panel: charts, then view-more details ── */}
+      <div className="bg-panel rounded-xl p-5 space-y-5">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <ScatterMatrixChart />
-        <HorizontalThemesChart />
+        <ScatterMatrixChart f={f} category={category} onPick={setActivePoint} />
+        <HorizontalThemesChart f={f} theme={theme} onTheme={pickTheme} activePoint={activePoint} />
+      </div>
+
+      {/* ── View more: keywords + top posts for the selected theme ── */}
+      <div className="flex justify-end">
+        <button onClick={() => setShowMore(v => !v)} className="px-4 py-2 border border-button-outline text-slate-600 hover:bg-chip-fill font-bold text-[11px] rounded-md shadow-xs cursor-pointer uppercase tracking-wider">
+          {showMore ? 'Hide Details' : 'View More Details'}
+        </button>
+      </div>
+      {showMore && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 animate-fadeIn">
+          <div className="bg-white border border-brand-border rounded-xl p-5 shadow-xs">
+            <h3 className="text-[12px] font-bold text-slate-800">Keywords related to themes</h3>
+            <p className="text-[10px] text-slate-400 mt-1 mb-4">Keywords associated with <b>{shownTheme}</b>. Click a keyword to filter posts</p>
+            <div className="bg-section-background rounded-lg min-h-56 flex flex-wrap items-center justify-center content-center gap-x-5 gap-y-2 p-5">
+              {keywordsFor(shownTheme).map(({ k, w }) => (
+                <button key={k} onClick={() => setKeyword(kw => (kw === k ? null : k))}
+                  className={`cursor-pointer transition leading-tight ${keyword === k ? 'text-brand-crimson' : 'hover:text-slate-900'}`}
+                  // five steps: size 11-34px, weight 300-800, shade light -> dark
+                  style={{ fontSize: [11, 15, 19, 25, 33][w - 1], fontWeight: [300, 400, 500, 700, 800][w - 1], color: keyword === k ? undefined : ['#94a3b8', '#7b8798', '#64748b', '#475569', '#1e293b'][w - 1] }}>
+                  {k}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="bg-white border border-brand-border rounded-xl p-5 shadow-xs">
+            <h3 className="text-[12px] font-bold text-slate-800">Top posts by keywords</h3>
+            <p className="text-[10px] text-slate-400 mt-1 mb-4">{keyword ? `Posts mentioning “${keyword}”` : 'Top posts based on keyword selection'}</p>
+            <div className="h-56 overflow-y-auto space-y-4 pr-2 custom-scroll">
+              {postsFor(shownTheme, keyword).map((post, i) => (
+                <div key={i} className="text-[11px] border-b border-slate-100 pb-3">
+                  <p className="font-bold text-slate-800">{post.handle}</p>
+                  <p className="text-slate-600 mt-0.5">{post.text}</p>
+                  <p className="text-[10px] text-slate-400 mt-1"><span className="text-negative-red">♥ {(post.likes / 1000).toFixed(1)}k</span> · {post.comments} comments · {post.shares} shares</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
       </div>
 
       {/* ── Footer Actions ── */}
       <div className="flex items-center justify-end gap-3 pt-2">
         <button
           id="btn-download-report"
+          onClick={() => window.print()}
           className="px-4 py-2 border border-button-outline text-slate-600 hover:bg-chip-fill hover:border-outline font-bold text-[11px] rounded-md shadow-xs transition-all duration-200 cursor-pointer uppercase tracking-wider"
         >
           Download Report
         </button>
         <button
           id="btn-create-products"
-          className="px-4 py-2 bg-brand-crimson text-white font-bold text-[11px] rounded-md shadow-xs hover:bg-brand-crimson-dark active:scale-[0.97] transition-all duration-200 cursor-pointer uppercase tracking-wider"
+          onClick={onCreateProducts}
+          className="px-4 py-2 bg-slate-700 text-white font-bold text-[11px] rounded-md shadow-xs hover:bg-slate-900 active:scale-[0.97] transition-all duration-200 cursor-pointer uppercase tracking-wider"
         >
           Create New Products
         </button>

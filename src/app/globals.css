@@ -1,19 +1,21 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
+  --background: #ffffff;
   --foreground: #0f172a;
 }
 
 @theme {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-roboto), 'Roboto', sans-serif;
+  --font-sans: var(--font-open-sans), 'Open Sans', sans-serif;
 
   /* ── Brand Navigation ── */
   --color-brand-crimson: #e11d48;
   --color-brand-crimson-dark: #9f1239;
-  --color-brand-gray-bg: #f1f5f9;
+  --color-brand-gray-bg: #ffffff;
+  --color-panel: #ebebeb;
+  --color-crimson: #c8203f;
 
   /* ── From 11.png: Primary Swatches ── */
   --color-accent-red: #e11d48;
@@ -91,3 +93,10 @@ body {
 .custom-scroll::-webkit-scrollbar-track  { background: #f1f5f9; border-radius: 999px; }
 .custom-scroll::-webkit-scrollbar-thumb  { background: #cbd5e1; border-radius: 999px; }
 .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+/* No browser focus ring after mouse interaction; chart surfaces never show one (Recharts makes them focusable) */
+:focus:not(:focus-visible) { outline: none; }
+.recharts-wrapper, .recharts-wrapper *, .recharts-surface, .recharts-surface * { outline: none !important; }
+/* Recharts portals some layers outside its wrapper, so cover every SVG element */
+svg, svg *, [class*="recharts-"] { outline: none !important; }
+@media print { header, nav { position: static !important; } button { box-shadow: none !important; } }

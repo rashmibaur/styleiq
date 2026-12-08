@@ -13,15 +13,11 @@ export default function Shell({ activeTab, setActiveTab, children }: ShellProps)
   return (
     <div className="min-h-screen bg-brand-gray-bg flex flex-col text-slate-800">
       {/* ── Top Global Navigation Bar ── */}
-      <header className="bg-white border-b border-brand-border px-6 py-0 flex items-center justify-between sticky top-0 z-50 shadow-xs h-14">
+      <header className="bg-white border-b border-brand-border px-6 py-0 flex items-center justify-between sticky top-0 z-50 h-16">
         {/* Brand Logotype */}
         <div className="flex items-center gap-3 min-w-[130px]">
-          <div className="h-6 w-10 bg-gradient-to-br from-heading-red to-accent-red rounded-sm flex items-center justify-center">
-            <span className="text-white text-[9px] font-black tracking-widest">IQ</span>
-          </div>
-          <span className="font-sans font-black text-lg tracking-tight text-slate-900">
-            Style<span className="text-heading-red">IQ</span>
-          </span>
+          <div className="h-8 w-14 bg-[#d4d4d4]" />
+          <span className="font-sans font-semibold text-2xl text-[#555]">StyleIQ</span>
         </div>
 
         {/* Navigation Tabs */}
@@ -30,10 +26,10 @@ export default function Shell({ activeTab, setActiveTab, children }: ShellProps)
             id="nav-tab-trend"
             onClick={() => setActiveTab('trend')}
             aria-current={activeTab === 'trend' ? 'page' : undefined}
-            className={`flex items-center gap-1.5 px-4 py-2 text-[11px] font-bold uppercase tracking-wider rounded-md transition-all duration-200 cursor-pointer ${
+            className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold uppercase tracking-wide rounded-md transition-all duration-200 cursor-pointer ${
               activeTab === 'trend'
-                ? 'bg-brand-crimson text-white shadow-sm'
-                : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                ? 'bg-[#f0254f] text-white'
+                : 'text-[#555] hover:bg-slate-100'
             }`}
           >
             <TrendingUp size={13} />
@@ -44,10 +40,10 @@ export default function Shell({ activeTab, setActiveTab, children }: ShellProps)
             id="nav-tab-new-product"
             onClick={() => setActiveTab('new-product')}
             aria-current={activeTab === 'new-product' ? 'page' : undefined}
-            className={`flex items-center gap-1.5 px-4 py-2 text-[11px] font-bold uppercase tracking-wider rounded-md transition-all duration-200 cursor-pointer ${
+            className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold uppercase tracking-wide rounded-md transition-all duration-200 cursor-pointer ${
               activeTab === 'new-product'
-                ? 'bg-brand-crimson text-white shadow-sm'
-                : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                ? 'bg-[#f0254f] text-white'
+                : 'text-[#555] hover:bg-slate-100'
             }`}
           >
             <Sparkles size={13} />
@@ -58,10 +54,10 @@ export default function Shell({ activeTab, setActiveTab, children }: ShellProps)
             id="nav-tab-launch"
             onClick={() => setActiveTab('launch')}
             aria-current={activeTab === 'launch' ? 'page' : undefined}
-            className={`flex items-center gap-1.5 px-4 py-2 text-[11px] font-bold uppercase tracking-wider rounded-md transition-all duration-200 cursor-pointer ${
+            className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold uppercase tracking-wide rounded-md transition-all duration-200 cursor-pointer ${
               activeTab === 'launch'
-                ? 'bg-brand-crimson text-white shadow-sm'
-                : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                ? 'bg-[#f0254f] text-white'
+                : 'text-[#555] hover:bg-slate-100'
             }`}
           >
             <Rocket size={13} />
@@ -88,7 +84,7 @@ export default function Shell({ activeTab, setActiveTab, children }: ShellProps)
       </header>
 
       {/* Page Content */}
-      <main className="flex-1 px-6 py-5 max-w-[1400px] mx-auto w-full">
+      <main className="flex-1 px-6 py-5 max-w-[1450px] mx-auto w-full">
         {children}
       </main>
     </div>
